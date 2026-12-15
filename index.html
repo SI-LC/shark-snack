@@ -94,7 +94,7 @@
 
 <div id="screen" class="overlay">
   <h1 id="title">Shark Snack</h1>
-  <p id="info">Help the friendly shark catch fish. Dodge the wobbly jellyfish!<br>Golden fish are worth 5 points.<br>Catch a 🎁 for a bonus question and win a prize!<br>At level 10 sharp teeth let you bite jellyfish!<br>On levels 1, 11 and 12 an orca whale eats jellyfish for you!<br>Reach level 20 and right answers bring baby sharks!</p>
+  <p id="info">Help the friendly shark catch fish. Dodge the wobbly jellyfish,<br>or sting them with your long tail!<br>Level 2 has yummy buns. On level 4, don't eat the purple spotty fish!<br>Golden fish are worth 5 points.<br>Catch a 🎁 for a bonus question and win a prize!<br>At level 10 sharp teeth let you bite jellyfish!<br>On levels 1, 11 and 12 an orca whale eats jellyfish for you!<br>Reach level 20 and right answers bring baby sharks!</p>
   <div class="go" id="go">Play</div>
 </div>
 
@@ -136,6 +136,12 @@ const TEETH_FROM_LEVEL = 10;   // sharp teeth bite jellyfish and tough fish
 const TEETH_POINTS = 3;        // points for a jellyfish or a tough fish
 const TOUGH_CHANCE = 0.25;     // how many fish are tough once you have teeth
 const TOUGH_SPEED = 1.3;       // how many times faster tough fish swim
+const STING_POINTS = 2;        // points for stinging a jellyfish with the tail
+const BUN_LEVELS = [2];        // buns to eat on these levels
+const BUN_CHANCE = 0.4;        // how many of the fish are buns on those levels
+const BUN_POINTS = 2;
+const POISON_LEVELS = [4];     // jellyfish die and some fish are poisonous on these levels
+const POISON_CHANCE = 0.35;    // how many fish are poisonous on those levels
 const ORCA_LEVELS = [1, 11, 12]; // an orca whale helps eat jellyfish on these levels
 const ORCA_SIZE = 70;
 const ORCA_SPEED = 300;        // pixels per second
@@ -336,17 +342,21 @@ function spawnFish() {
   const fromLeft = Math.random() < 0.5;
   const giftDue = score >= nextGiftAt && !fish.some(s => s.gift);
   const golden = !giftDue && Math.random() < 0.1;
-  const tough = !giftDue && !golden && level >= TEETH_FROM_LEVEL && Math.random() < TOUGH_CHANCE;
+  const bun = !giftDue && !golden && BUN_LEVELS.includes(level) && Math.random() < BUN_CHANCE;
+  const poison = !giftDue && !golden && !bun && POISON_LEVELS.includes(level) && Math.random() < POISON_CHANCE;
+  const tough = !giftDue && !golden && !bun && !poison && level >= TEETH_FROM_LEVEL && Math.random() < TOUGH_CHANCE;
   fish.push({
     x: fromLeft ? -40 : W + 40,
     y: rand(60, H - 100),
     dir: fromLeft ? 1 : -1,
-    speed: giftDue ? 80 : rand(70, 170) * (golden ? 1.6 : tough ? TOUGH_SPEED : 1),
-    r: giftDue ? 34 : golden ? 17 : tough ? 24 : rand(12, 22),
-    colour: golden ? GOLD : tough ? '#7f93ad' : pick(FISH_COLOURS),
-    points: golden ? 5 : tough ? TEETH_POINTS : 1,
+    speed: giftDue ? 80 : bun ? rand(50, 90) : rand(70, 170) * (golden ? 1.6 : tough ? TOUGH_SPEED : 1),
+    r: giftDue ? 34 : golden ? 17 : tough ? 24 : bun ? 20 : rand(12, 22),
+    colour: golden ? GOLD : tough ? '#7f93ad' : poison ? '#5a189a' : pick(FISH_COLOURS),
+    points: golden ? 5 : tough ? TEETH_POINTS : bun ? BUN_POINTS : 1,
     gift: giftDue,
     tough,
+    bun,
+    poison,
     bob: rand(0, 6),
   });
 }
@@ -364,6 +374,7 @@ function spawnJelly() {
 }
 
 function jelliesWanted() {
+  if (POISON_LEVELS.includes(level)) return 0;   // the jellyfish have died
   const fits = Math.max(5, Math.min(MAX_JELLIES, Math.floor(W * H / 70000)));
   return Math.min(fits, 2 + Math.floor(score / 12));   // gets harder as you score
 }
@@ -804,7 +815,7 @@ function updateOrca(dt) {
     // Chase the closest jellyfish near the shark, otherwise swim beside the shark
     let closest = Infinity;
     for (const j of jellies) {
-      if (j.eaten || j.y < 0 || j.y > H || Math.hypot(j.x - shark.x, j.y - shark.y) > ORCA_HUNT_RANGE) continue;
+      if (j.eaten || j.dead || j.y < 0 || j.y > H || Math.hypot(j.x - shark.x, j.y - shark.y) > ORCA_HUNT_RANGE) continue;
       const d = Math.hypot(j.x - orca.x, j.y - orca.y);
       if (d < closest) { closest = d; goal = j; }
     }
@@ -825,7 +836,7 @@ function updateOrca(dt) {
   const mouthX = orca.x + Math.cos(orca.angle) * orcaSize() * 0.8;
   const mouthY = orca.y + Math.sin(orca.angle) * orcaSize() * 0.8;
   for (const j of jellies) {
-    if (!j.eaten && Math.hypot(j.x - mouthX, j.y - mouthY) < orcaSize() * 0.45 + j.r) {
+    if (!j.eaten && !j.dead && Math.hypot(j.x - mouthX, j.y - mouthY) < orcaSize() * 0.45 + j.r) {
       j.eaten = true;
       orca.chomp = 1;
       // Points, but not towards the next level, so the orca stays the whole level
@@ -902,7 +913,7 @@ function updateBabies(dt) {
     // Chase the closest fish near the big shark, otherwise swim in a circle around it
     let goal = null, closest = Infinity;
     for (const f of fish) {
-      if (f.gift || f.eaten || Math.hypot(f.x - shark.x, f.y - shark.y) > BABY_HUNT_RANGE) continue;
+      if (f.gift || f.eaten || f.poison || Math.hypot(f.x - shark.x, f.y - shark.y) > BABY_HUNT_RANGE) continue;
       const d = Math.hypot(f.x - b.x, f.y - b.y);
       if (d < closest) { closest = d; goal = f; }
     }
@@ -923,7 +934,7 @@ function updateBabies(dt) {
     const mouthX = b.x + Math.cos(b.angle) * b.size * 0.7;
     const mouthY = b.y + Math.sin(b.angle) * b.size * 0.7;
     for (const f of fish) {
-      if (f.gift || f.eaten) continue;
+      if (f.gift || f.eaten || f.poison) continue;
       if (Math.hypot(f.x - mouthX, f.y - mouthY) < b.size * 0.5 + f.r) {
         f.eaten = true;
         b.chomp = 1;
@@ -994,6 +1005,17 @@ function catchFish() {
   levelFish = 0;
   level++;
   showBanner(`Level ${level}!`, `${LEVELS[level - 1]}: bigger and faster!`);
+  if (BUN_LEVELS.includes(level) && !BUN_LEVELS.includes(level - 1)) {
+    showBanner(`Level ${level}!`, `Yummy buns! ${BUN_POINTS} points each!`);
+    say('Yummy buns! Eat the buns for 2 points!');
+  }
+  if (POISON_LEVELS.includes(level) && !POISON_LEVELS.includes(level - 1)) {
+    showBanner(`Level ${level}!`, 'Purple spotty fish are poisonous!');
+    say('The jellyfish have gone! But watch out. The purple spotty fish are poisonous. Do not eat them!');
+  }
+  if (POISON_LEVELS.includes(level - 1) && !POISON_LEVELS.includes(level)) {
+    showBanner(`Level ${level}!`, 'No more poison fish!');
+  }
   if (level === BOOST_FROM_LEVEL) {
     showBanner(`Level ${level}!`, 'Bubble boost unlocked!');
     say('You unlocked the bubble boost! Catch the big bubbles to zoom!');
@@ -1082,9 +1104,11 @@ function update(dt) {
       s.eaten = true;
       shark.chomp = 1;
       if (s.gift) { openGift = true; continue; }
+      if (s.poison) { atePoison(s); continue; }
       scoreFish(s);
     }
   }
+  if (!playing) return;
   updateBabies(dt);
   fish = fish.filter(s => !s.eaten && s.x > -60 && s.x < W + 60);
   while (fish.length < FISH_COUNT) spawnFish();
@@ -1093,9 +1117,24 @@ function update(dt) {
   updateOrca(dt);
 
   // Jellyfish (rainbow power swims straight through them, sharp teeth bite them)
+  shark.sting = Math.max(0, (shark.sting || 0) - dt * 3);
+  const tail = tailTip(shark);
   for (const j of jellies) {
+    if (POISON_LEVELS.includes(level)) j.dead = true;
+    if (j.dead) {   // floats down and away, harmless
+      j.y += 70 * dt;
+      if (j.y > H + 60) j.eaten = true;
+      continue;
+    }
     j.y += j.dir * j.speed * dt;
     j.wiggle += dt * 4;
+    if (Math.hypot(j.x - tail.x, j.y - tail.y) < shark.size * 0.4 + j.r) {
+      j.eaten = true;
+      shark.sting = 1;
+      popups.push({ x: j.x, y: j.y - 24, text: 'Sting!', life: 0.8 });
+      scoreFish({ x: j.x, y: j.y, points: STING_POINTS });
+      continue;
+    }
     if (level >= TEETH_FROM_LEVEL && Math.hypot(j.x - mouthX, j.y - mouthY) < shark.size * 0.5 + j.r) {
       j.eaten = true;
       shark.chomp = 1;
@@ -1116,6 +1155,32 @@ function update(dt) {
   }
   jellies = jellies.filter(j => !j.eaten && j.y > -80 && j.y < H + 80);
   while (jellies.length < jelliesWanted()) spawnJelly();
+}
+
+// A poisonous fish costs a heart. Rainbow power keeps you safe.
+function atePoison(f) {
+  popups.push({ x: f.x, y: f.y - 20, text: 'Yuck!', life: 0.9 });
+  if (shark.hurt || shark.rainbow) return;
+  shark.hurt = 1.5;
+  hearts--;
+  beep(300, 120, 0.4, 'sawtooth', 0.08);
+  updateHud();
+  if (hearts <= 0) sharkLost();
+}
+
+// The tail swishes as the shark swims, and flicks hard after a sting
+function tailSwing(s) {
+  return Math.sin(time * 9 + (s.phase || 0)) * 0.3 + (s.sting || 0) * Math.sin(time * 40) * 0.5;
+}
+
+// Where the stinger on the end of the long tail is, in the sea
+function tailTip(s) {
+  const r = tailSwing(s), k = s.size / 60;
+  let x = -50 + Math.cos(r) * -80 - Math.sin(r) * -42;
+  let y = Math.sin(r) * -80 + Math.cos(r) * -42;
+  if (Math.cos(s.angle) < 0) y = -y;   // the shark is drawn flipped when it faces left
+  x *= k; y *= k;
+  return { x: s.x + x * Math.cos(s.angle) - y * Math.sin(s.angle), y: s.y + x * Math.sin(s.angle) + y * Math.cos(s.angle) };
 }
 
 function turnTo(s, target, dt) {
@@ -1170,12 +1235,44 @@ function drawSea() {
   }
 }
 
+function drawBun(f) {
+  const r = f.r;
+  ctx.save();
+  ctx.translate(f.x, f.y + Math.sin(f.bob) * 5);
+  ctx.rotate(Math.sin(f.bob * 0.7) * 0.15);
+  // Bun
+  ctx.fillStyle = '#e0a458';
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.15, r * 1.2, r * 0.85, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Icing that drips down
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.moveTo(-r * 1.05, -r * 0.05);
+  ctx.quadraticCurveTo(-r * 1.0, -r * 0.75, 0, -r * 0.72);
+  ctx.quadraticCurveTo(r * 1.0, -r * 0.75, r * 1.05, -r * 0.05);
+  for (const x of [0.7, 0.3, -0.15, -0.6]) ctx.quadraticCurveTo(r * (x + 0.2), r * 0.35, r * x, r * 0.02);
+  ctx.closePath();
+  ctx.fill();
+  // Cherry on top
+  ctx.fillStyle = '#e63946';
+  ctx.beginPath();
+  ctx.arc(0, -r * 0.85, r * 0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffffaa';
+  ctx.beginPath();
+  ctx.arc(-r * 0.09, -r * 0.95, r * 0.08, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawFish(f) {
   if (f.gift) {
     ctx.fillStyle = '#000';
     drawEmoji('🎁', f.x, f.y + Math.sin(f.bob) * 6, f.r * 2);
     return;
   }
+  if (f.bun) return drawBun(f);
   ctx.save();
   ctx.translate(f.x, f.y);
   ctx.scale(f.dir, 1);
@@ -1216,6 +1313,23 @@ function drawFish(f) {
       ctx.stroke();
     }
   }
+  // poison fish have bright spots and a wobbly mouth
+  if (f.poison) {
+    ctx.fillStyle = '#b8f20f';
+    for (const [x, y, s] of [[-0.5, -0.25, 0.18], [-0.05, 0.3, 0.2], [0.15, -0.4, 0.13], [-0.7, 0.3, 0.12]]) {
+      ctx.beginPath();
+      ctx.arc(r * x, r * y, r * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = '#b8f20f';
+    ctx.lineWidth = r * 0.1;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(r * 0.75, r * 0.3);
+    ctx.quadraticCurveTo(r * 0.85, r * 0.15, r * 0.95, r * 0.3);
+    ctx.quadraticCurveTo(r * 1.05, r * 0.45, r * 1.12, r * 0.28);
+    ctx.stroke();
+  }
   // eye
   ctx.fillStyle = '#fff';
   ctx.beginPath();
@@ -1228,7 +1342,40 @@ function drawFish(f) {
   ctx.restore();
 }
 
+function drawDeadJelly(j) {
+  const r = j.r;
+  ctx.save();
+  ctx.translate(j.x, j.y);
+  ctx.globalAlpha = 0.7;
+  ctx.fillStyle = '#b9a9b6';
+  ctx.beginPath();
+  ctx.arc(0, 0, r, Math.PI, 0);
+  ctx.quadraticCurveTo(0, r * 0.45, -r, 0);
+  ctx.fill();
+  ctx.strokeStyle = '#b9a9b6';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  for (let i = -2; i <= 2; i++) {   // floppy tentacles trailing above as it sinks
+    ctx.beginPath();
+    ctx.moveTo(i * r * 0.36, -r * 0.8);
+    ctx.lineTo(i * r * 0.5, -r * 1.7);
+    ctx.stroke();
+  }
+  // X eyes
+  ctx.strokeStyle = '#4a1040';
+  ctx.lineWidth = 3;
+  for (const x of [-0.32, 0.32]) {
+    const cx = r * x, cy = -r * 0.4, d = r * 0.12;
+    ctx.beginPath();
+    ctx.moveTo(cx - d, cy - d); ctx.lineTo(cx + d, cy + d);
+    ctx.moveTo(cx + d, cy - d); ctx.lineTo(cx - d, cy + d);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawJelly(j) {
+  if (j.dead) return drawDeadJelly(j);
   ctx.save();
   ctx.translate(j.x, j.y);
   const r = j.r;
@@ -1297,17 +1444,29 @@ function drawShark(s) {
 
   const blue = shark.rainbow ? `hsl(${time * 300 % 360}, 80%, 65%)` : '#5fb4e6';
 
-  // Tail
+  // Long thresher tail with a stinger on the end
   ctx.save();
   ctx.translate(-50, 0);
-  ctx.rotate(Math.sin(time * 9 + (s.phase || 0)) * 0.3);
+  ctx.rotate(tailSwing(s));
   ctx.fillStyle = blue;
   ctx.beginPath();
   ctx.moveTo(4, -8);
-  ctx.quadraticCurveTo(-20, -18, -34, -30);
-  ctx.quadraticCurveTo(-24, 0, -30, 24);
-  ctx.quadraticCurveTo(-16, 14, 4, 8);
+  ctx.quadraticCurveTo(-34, -12, -72, -36);   // long top part
+  ctx.quadraticCurveTo(-40, -8, -22, -2);
+  ctx.quadraticCurveTo(-26, 10, -24, 20);     // little bottom part
+  ctx.quadraticCurveTo(-12, 12, 4, 8);
   ctx.fill();
+  ctx.fillStyle = s.sting ? '#ff4d6d' : '#ffb703';
+  ctx.strokeStyle = '#123e5c';
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-62, -44);
+  ctx.lineTo(-94, -50);
+  ctx.lineTo(-72, -26);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
   ctx.restore();
 
   // Back fin (rounded, not pointy)
