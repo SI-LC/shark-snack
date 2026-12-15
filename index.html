@@ -1170,14 +1170,14 @@ function atePoison(f) {
 
 // The tail swishes as the shark swims, and flicks hard after a sting
 function tailSwing(s) {
-  return Math.sin(time * 9 + (s.phase || 0)) * 0.3 + (s.sting || 0) * Math.sin(time * 40) * 0.5;
+  return Math.sin(time * 9 + (s.phase || 0)) * 0.2 + (s.sting || 0) * Math.sin(time * 40) * 0.5;
 }
 
 // Where the stinger on the end of the long tail is, in the sea
 function tailTip(s) {
   const r = tailSwing(s), k = s.size / 60;
-  let x = -50 + Math.cos(r) * -80 - Math.sin(r) * -42;
-  let y = Math.sin(r) * -80 + Math.cos(r) * -42;
+  let x = -50 + Math.cos(r) * -114 - Math.sin(r) * -50;
+  let y = Math.sin(r) * -114 + Math.cos(r) * -50;
   if (Math.cos(s.angle) < 0) y = -y;   // the shark is drawn flipped when it faces left
   x *= k; y *= k;
   return { x: s.x + x * Math.cos(s.angle) - y * Math.sin(s.angle), y: s.y + x * Math.sin(s.angle) + y * Math.cos(s.angle) };
@@ -1450,20 +1450,20 @@ function drawShark(s) {
   ctx.rotate(tailSwing(s));
   ctx.fillStyle = blue;
   ctx.beginPath();
-  ctx.moveTo(4, -8);
-  ctx.quadraticCurveTo(-34, -12, -72, -36);   // long top part
-  ctx.quadraticCurveTo(-40, -8, -22, -2);
-  ctx.quadraticCurveTo(-26, 10, -24, 20);     // little bottom part
-  ctx.quadraticCurveTo(-12, 12, 4, 8);
+  ctx.moveTo(6, -10);
+  ctx.quadraticCurveTo(-40, -42, -106, -50);  // very long top part that curves up like a scythe
+  ctx.quadraticCurveTo(-60, -18, -22, -3);
+  ctx.quadraticCurveTo(-32, 8, -30, 20);      // small bottom part
+  ctx.quadraticCurveTo(-14, 12, 6, 9);
   ctx.fill();
   ctx.fillStyle = s.sting ? '#ff4d6d' : '#ffb703';
   ctx.strokeStyle = '#123e5c';
   ctx.lineWidth = 2;
   ctx.lineJoin = 'round';
   ctx.beginPath();
-  ctx.moveTo(-62, -44);
-  ctx.lineTo(-94, -50);
-  ctx.lineTo(-72, -26);
+  ctx.moveTo(-100, -57);
+  ctx.lineTo(-130, -54);
+  ctx.lineTo(-104, -40);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
